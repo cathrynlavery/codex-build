@@ -84,8 +84,8 @@ one-scope-check, one-commit contract this skill depends on.
    ```
    If `max` is rejected, fall back to `xhigh`; if `xhigh` is rejected, fall back
    to `high` — and tell the user.
-   **Always redirect `< /dev/null`** on every `codex exec` (see Rails) — without
-   it, a non-interactive run hangs forever on "Reading additional input from
+   **Always redirect stdin** on every `codex exec`, from the brief file or
+   `/dev/null` (see Rails) — without it, a non-interactive run hangs forever on "Reading additional input from
    stdin…" instead of doing the work.
 3. Read the plan end-to-end. Extract: task list, dependency order, per-task test
    commands, guardrails (things the plan bans), branch/PR target.
@@ -202,12 +202,19 @@ For each task, in dependency order:
      with the exact edits it needs. Stop entirely only if nothing in the task can
      be built." A plain "if a do-not-edit file is required, stop and report"
      ends runs with zero edits. Plan edits that cross tasks as their own named steps.
+   Write the brief to `$STATE_DIR/briefs/<task-id>.md` with your file-writing tool
+   (create the folder first), then send that file on stdin:
    ```bash
-   codex exec "<brief>" -C "$(git rev-parse --show-toplevel)" -s workspace-write \
-     --ignore-user-config -m "$MODEL" -c model_reasoning_effort="$EFFORT" < /dev/null
+   codex exec - -C "$REPO_ROOT" -s workspace-write --ignore-user-config \
+     -m "$MODEL" -c model_reasoning_effort="$EFFORT" \
+     < "$STATE_DIR/briefs/<task-id>.md" > "$STATE_DIR/<task-id>.log" 2>&1
+   echo "exit $?"
+   sed -n 's/^session id: //p' "$STATE_DIR/<task-id>.log" | head -1
    ```
-   Never use `--dangerously-bypass-approvals-and-sandbox`. The `< /dev/null` is
-   mandatory (see Rails). `--ignore-user-config` is mandatory too: without it
+   Record that session id in `tasks.md`; corrections resume it.
+   **Never paste a brief into a quoted shell argument.** Your shell runs any
+   backticks or `$(...)` in it, outside Codex's sandbox.
+   Never use `--dangerously-bypass-approvals-and-sandbox`. `--ignore-user-config` is mandatory too: without it
    Codex starts every tool server and plugin in `~/.codex/config.toml` (browser
    control, messaging, cloud docs) outside its sandbox. See "Driving codex exec".
    When fast mode is requested, add `-c service_tier='"fast"'` beside the effort override because `--ignore-user-config` drops the configured tier.
@@ -215,8 +222,10 @@ For each task, in dependency order:
 3. **Enforce scope, then review the diff yourself.** This is your job, not
    Codex's.
    - **Zero-change check:** right after the run, `git status --porcelain`.
-     No output means Codex stalled on a question (read the log); skip
-     the gate and answer it with `codex exec resume`.
+     If it prints nothing, check the exit code and the log before doing anything
+     else. A failed launch gets fixed and rerun, a question gets answered with the
+     resume command, and work that was already done gets verified against the plan.
+     Never run the gate on an empty diff as if the task had landed.
    - **Scope check first:** after every Codex invocation or correction, run:
      ```bash
      python3 "$SKILL_DIR/scripts/check_scope.py" \
@@ -230,7 +239,7 @@ For each task, in dependency order:
    - Then inspect `git diff --stat` and the diff itself. For a small diff, every
      line. For a large diff, read the interfaces and the risky seams in full,
      skim the mechanical parts, and run
-     `codex exec review --uncommitted --ignore-user-config -c sandbox_mode='"read-only"' -m "$MODEL" -c model_reasoning_effort="$EFFORT" < /dev/null`
+     `codex exec review --uncommitted --ignore-user-config --ephemeral -c sandbox_mode='"read-only"' -m "$MODEL" -c model_reasoning_effort="$EFFORT" < /dev/null`
      as an independent second pass — but *you* make the call, never the review tool.
    - Check: scope creep, convention drift, guardrail violations, then in
      order: bugs, risk (security, data loss), scale at the repo's expected load,
@@ -300,7 +309,8 @@ For each task, in dependency order:
 - One task per commit; one PR per plan. No batching, no splitting.
 - Disk state is canonical. Chat progress is a rendering of `run.md`, `tasks.md`,
   task allowlists, and `interfaces.md`, never the only copy of run state.
-- **Every `codex exec` gets `< /dev/null`.** With a prompt passed as an argument
+- **Every `codex exec` gets its stdin from a file:** the brief, or `< /dev/null`
+  when the prompt is a short fixed argument. With a prompt passed as an argument
   and an open stdin, `codex exec` blocks indefinitely on "Reading additional
   input from stdin…" and never runs. Redirecting stdin from `/dev/null` gives it
   immediate EOF so it proceeds. This is the single most common way to make the
@@ -342,12 +352,14 @@ For each task, in dependency order:
   Working shape (verified on codex-cli 0.179):
 
   ```bash
-  cd "$REPO_ROOT" && codex exec resume --last "<corrections>" \
+  cd "$REPO_ROOT" && codex exec resume "<session-id>" - \
     --ignore-user-config -c sandbox_mode='"workspace-write"' \
-    -m "$MODEL" -c model_reasoning_effort="$EFFORT" < /dev/null
+    -m "$MODEL" -c model_reasoning_effort="$EFFORT" \
+    < "$STATE_DIR/briefs/<task-id>-fix-1.md" > "$STATE_DIR/<task-id>-fix-1.log" 2>&1
   ```
 
-  The `< /dev/null` is still mandatory on resume. After every round, check the
+  Use the coder's recorded session id, never `--last`: a review or another run in
+  the same folder may be newer. After every round, check the
   log header: it must read `sandbox: workspace-write`. Anything else is a hard
   stop.
   Include `-c service_tier='"fast"'` on resume when the run requests fast mode.
@@ -370,7 +382,7 @@ For each task, in dependency order:
   with the working tree intact. Grep the log head for `session id:` and
   `codex exec resume <session-id>` from the repo cwd with the full resume flag
   set above (no `-C`/`-s`; `--ignore-user-config`, the sandbox override and
-  `< /dev/null` still required).
+  stdin from a file still required).
 - **Codex's sandbox denies Go module cache writes.** `go test` fails with
   `open ~/go/pkg/mod/cache/download/....lock: operation not permitted` — an
   environment failure that reads like a code failure and triggers identical

@@ -25,7 +25,7 @@ Full argument string: `$ARGUMENTS`
 1. **No plan file provided** → ask the user which plan to execute. Don't guess.
 2. **Plan has prose but no ordered task list** → extract one and show it to the user before coding.
 3. **Codex not installed / not authed** → stop and tell the user to install and `codex login`; don't proceed.
-4. **Every `codex exec` gets `< /dev/null`** → otherwise a non-interactive run hangs on "Reading additional input from stdin…". This is a hard rail in the skill.
+4. **Send briefs to `codex exec` from a file on stdin; short fixed prompts get `< /dev/null`** → a brief pasted into a quoted argument can run its backticks in your shell, and with stdin left open a non-interactive run hangs on "Reading additional input from stdin…". This is a hard rail in the skill.
 5. **Every `codex exec` and `codex exec resume` gets `--ignore-user-config`, and every resume also gets `-c sandbox_mode='"workspace-write"'`** → a resumed run does not keep its sandbox. Check the log header says `sandbox: workspace-write`.
 6. **Test gate before every commit** → never commit red, never skip the gate. This is the point of the skill.
 7. **One task per commit, exactly one PR** → no batching, no splitting; no AI attribution anywhere.

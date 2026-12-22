@@ -27,6 +27,7 @@ $GIT_DIR/codex-build/runs/20260720T180000Z/
   allowlists/T1.txt
   allowlists/T2.txt
   allowlists/T3.txt
+  briefs/T1.md
 ```
 
 `current` points to this run. `T1.txt` contains exactly:
@@ -45,9 +46,13 @@ allowed (`src/ratelimit/bucket.ts` + its test), a sibling file to match for styl
 out-of-scope (T2/T3), and done-criteria including the gate command.
 
 ```
-$ codex exec "<brief>" -C "$(git rev-parse --show-toplevel)" -s workspace-write \
-    --ignore-user-config -m gpt-6.3-astra -c model_reasoning_effort="high" < /dev/null
+$ worktree_changes="$(git status --porcelain)" && [ -z "$worktree_changes" ] || exit 1
+$ codex exec - -C "$REPO_ROOT" -s workspace-write --ignore-user-config \
+    -m gpt-6.3-astra -c model_reasoning_effort="high" \
+    < "$STATE_DIR/briefs/T1.md" > "$STATE_DIR/T1.log" 2>&1
 ```
+
+The log header gives the session id, which goes into `tasks.md`.
 
 **T1 — enforce scope, then review.** The executable check runs first:
 
@@ -69,13 +74,17 @@ $ git diff --stat
 Both files are in scope — good. The orchestrator reads `bucket.ts` in full,
 opens `bucket.test.ts`, and confirms the tests actually assert refill/burst/
 exhaustion (not just that the constructor runs). One gap: no test for a zero
-refill rate. Correction:
+refill rate. The correction goes in `briefs/T1-fix-1.md`: "Add a test: a bucket with
+refillRate=0 never refills after exhaustion. Keep everything else."
 
 ```
-$ codex exec resume --last "Add a test: a bucket with refillRate=0 never refills \
-    after exhaustion. Keep everything else." --ignore-user-config \
-    -c sandbox_mode='"workspace-write"' -m gpt-6.3-astra -c model_reasoning_effort="high" < /dev/null
+$ codex exec resume "<T1 session id>" - --ignore-user-config \
+    -c sandbox_mode='"workspace-write"' -m gpt-6.3-astra -c model_reasoning_effort="high" \
+    < "$STATE_DIR/briefs/T1-fix-1.md" > "$STATE_DIR/T1-fix-1.log" 2>&1
 ```
+
+The log header reads `sandbox: workspace-write`. The scope check runs again and
+passes, and the orchestrator reads the new test.
 
 **T1 — gate.** The orchestrator runs it (not Codex):
 
