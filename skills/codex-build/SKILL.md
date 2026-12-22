@@ -75,8 +75,8 @@ one-scope-check, one-commit contract this skill depends on.
 
 ## Step 0 — Preflight (once)
 
-1. `codex --version`. If Codex isn't authed, `codex exec "reply OK" -s read-only`
-   fails — stop and tell the user to run `codex login`.
+1. `codex --version`, then `codex login status`. If Codex isn't logged in, stop
+   and tell the user to run `codex login`.
 2. Confirm the pinned model + effort are accepted (cheap, no side effects):
    ```bash
    codex exec "Reply with the single word READY" --ignore-user-config \
@@ -229,8 +229,9 @@ For each task, in dependency order:
      Do not rely on visual review to enforce scope.
    - Then inspect `git diff --stat` and the diff itself. For a small diff, every
      line. For a large diff, read the interfaces and the risky seams in full,
-     skim the mechanical parts, and run `codex exec review` as an independent
-     second pass — but *you* make the call, never the review tool.
+     skim the mechanical parts, and run
+     `codex exec review --uncommitted --ignore-user-config -c sandbox_mode='"read-only"' -m "$MODEL" -c model_reasoning_effort="$EFFORT" < /dev/null`
+     as an independent second pass — but *you* make the call, never the review tool.
    - Check: scope creep, convention drift, guardrail violations, then in
      order: bugs, risk (security, data loss), scale at the repo's expected load,
      missing tests on risky logic, speed, and code the task did not need. Each
@@ -385,14 +386,6 @@ For each task, in dependency order:
   gate yourself outside the sandbox. If SwiftPM's own nested sandbox then
   refuses, a `--disable-sandbox` retry is acceptable while the outer workspace
   sandbox stays on; say so in the brief.
-- **Optional parallel workers.** Only for strictly disjoint task allowlists,
-  create one worker worktree per scope from the integration HEAD. Each worker
-  keeps the per-task scope and review gates above; run `codex exec -C <worktree>`
-  with the full required flags and `< /dev/null`. Give each gate its own
-  build output directory (and, for iOS, its own simulator) so runs cannot
-  overwrite each other. The orchestrator cherry-picks green task commits
-  into the integration worktree. Keep one orchestration state directory under the
-  integration worktree's absolute Git directory (`$GIT_DIR/codex-build/`).
 
 ## See also
 

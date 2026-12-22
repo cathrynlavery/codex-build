@@ -9,7 +9,7 @@ elided.
 **Preflight (once).** Model pinned, auth confirmed, branch created:
 
 ```
-$ codex exec "Reply with the single word READY" \
+$ codex exec "Reply with the single word READY" --ignore-user-config \
     -m gpt-6.3-astra -c model_reasoning_effort="high" -s read-only --ephemeral < /dev/null
 READY
 $ git checkout -b feat/api-rate-limit
