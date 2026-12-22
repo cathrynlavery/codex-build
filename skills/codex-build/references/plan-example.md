@@ -23,7 +23,7 @@ exceeded. Redis-backed so it works across instances.
 
 ## Test commands (the gate)
 
-- Unit: `npm test -- src/middleware`
+- Unit: `npm test -- src/ratelimit src/middleware`
 - Build: `npm run build`
 
 ## Tasks (ordered)

@@ -5,7 +5,7 @@ give it** (plus the repo on disk). Everything Codex needs to get the task right
 the first time has to be in the brief. A good brief is the difference between one
 clean round-trip and three failed iterations.
 
-Fill this in per task. Keep it tight — it's a spec, not an essay.
+Fill this in per task, in a file sent to Codex on stdin. Keep it tight — it's a spec, not an essay.
 
 ---
 
@@ -67,7 +67,9 @@ will happily "helpfully" refactor adjacent code if you don't fence it off.
 
 ## Resume / correction briefs
 
-When iterating on the same task, use `codex exec resume --last "<corrections>" < /dev/null`.
+When iterating on the same task, write the corrections to a file and send it with the
+exact resume command in SKILL.md "Driving codex exec". Never paste a brief or a
+correction into a quoted shell argument.
 Corrections must be **specific and evidence-backed** — paste the failing test
 output or name the exact line/behavior that's wrong. Vague notes ("this isn't
 right", "make it better") waste a round-trip.

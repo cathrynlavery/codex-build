@@ -3,7 +3,7 @@ name: codex-build
 description: "Orchestrator drives, Codex codes. Execute an approved plan one task at a time: your agent (Claude Code, etc.) sequences the work, briefs OpenAI Codex to write ALL product code, reviews every diff, runs the test gate BEFORE each commit, commits one task per commit, and opens exactly ONE PR at the end. Use when the user says 'codex-build', 'have codex code it', 'you orchestrate, codex codes', or hands over a plan for step-by-step implementation."
 license: MIT
 metadata:
-  version: "2.2"
+  version: "2.3"
 ---
 
 # codex-build — orchestrator drives, Codex codes
@@ -33,6 +33,7 @@ does the typing.
 | --- | --- | --- |
 | `MODEL` | `--model` arg, else `$CODEX_BUILD_MODEL`, else your Codex config default | pin one you have access to (see below) |
 | `EFFORT` | second positional arg, else `$CODEX_BUILD_EFFORT` | `high` (opt into `xhigh`/`max` for hard/architectural work) |
+| Service tier | When fast mode is requested, pass `-c service_tier='"fast"'` on launch and every resume | CLI default |
 | `TRACKER` | detect: `bd` on PATH → `beads`, else `markdown` | `markdown` |
 
 **Pin a model.** List what your account exposes from the CLI's model cache:
@@ -74,17 +75,17 @@ one-scope-check, one-commit contract this skill depends on.
 
 ## Step 0 — Preflight (once)
 
-1. `codex --version`. If Codex isn't authed, `codex exec "reply OK" -s read-only`
-   fails — stop and tell the user to run `codex login`.
+1. `codex --version`, then `codex login status`. If Codex isn't logged in, stop
+   and tell the user to run `codex login`.
 2. Confirm the pinned model + effort are accepted (cheap, no side effects):
    ```bash
-   codex exec "Reply with the single word READY" \
+   codex exec "Reply with the single word READY" --ignore-user-config \
      -m "$MODEL" -c model_reasoning_effort="$EFFORT" -s read-only --ephemeral < /dev/null
    ```
    If `max` is rejected, fall back to `xhigh`; if `xhigh` is rejected, fall back
    to `high` — and tell the user.
-   **Always redirect `< /dev/null`** on every `codex exec` (see Rails) — without
-   it, a non-interactive run hangs forever on "Reading additional input from
+   **Always redirect stdin** on every `codex exec`, from the brief file or
+   `/dev/null` (see Rails) — without it, a non-interactive run hangs forever on "Reading additional input from
    stdin…" instead of doing the work.
 3. Read the plan end-to-end. Extract: task list, dependency order, per-task test
    commands, guardrails (things the plan bans), branch/PR target.
@@ -175,6 +176,12 @@ For each task, in dependency order:
    the worktree dirty. When resuming an already in-flight task, the worktree may
    contain its changes; run the saved allowlist check immediately instead.
 
+   Make the clean check a hard gate in the same command that launches Codex:
+   `worktree_changes="$(git -C "$REPO_ROOT" status --porcelain --untracked-files=all)" && [ -z "$worktree_changes" ] || exit 1`. Never chain a
+   `git merge` and a Codex launch in one command: a conflicted merge lets the
+   launch run in a half-merged checkout. Run the merge alone and read its result
+   first.
+
 2. **Brief Codex.** Compose a *self-contained* prompt — Codex sees only what you
    give it. Use [`references/codex-brief.md`](references/codex-brief.md) as the
    skeleton. It must carry:
@@ -187,15 +194,41 @@ For each task, in dependency order:
    - repo conventions to match (point at 1–2 sibling files as examples);
    - what is **out of scope** (the neighboring tasks) and the declared file scope;
    - definition of done: "code + tests per the plan; touch only these files."
+   - the allowlist paths pasted inline in the brief body. The sandbox is scoped
+     to the worktree and cannot read `$GIT_DIR/codex-build/`, so "see
+     allowlists/T1.txt" makes Codex stop and ask.
+   - file-ownership wording that never stops the whole task: "When one part needs a
+     file you don't own, build every part that doesn't, and list the blocked part
+     with the exact edits it needs. Stop entirely only if nothing in the task can
+     be built." A plain "if a do-not-edit file is required, stop and report"
+     ends runs with zero edits. Plan edits that cross tasks as their own named steps.
+   Write the brief to `$STATE_DIR/briefs/<task-id>.md` with your file-writing tool
+   (create the folder first), then send that file on stdin:
    ```bash
-   codex exec "<brief>" -C "$(git rev-parse --show-toplevel)" -s workspace-write \
-     -m "$MODEL" -c model_reasoning_effort="$EFFORT" < /dev/null
+   codex exec - -C "$REPO_ROOT" -s workspace-write --ignore-user-config \
+     -m "$MODEL" -c model_reasoning_effort="$EFFORT" \
+     < "$STATE_DIR/briefs/<task-id>.md" > "$STATE_DIR/<task-id>.log" 2>&1
    ```
-   Never use `--dangerously-bypass-approvals-and-sandbox`. The `< /dev/null` is
-   mandatory (see Rails).
+   Check the exit code of that command on its own, then read the session id:
+   ```bash
+   sed -n 's/^session id: //p' "$STATE_DIR/<task-id>.log" | head -1
+   ```
+   Record that session id in `tasks.md`; corrections resume it.
+   **Never paste a brief into a quoted shell argument.** Your shell runs any
+   backticks or `$(...)` in it, outside Codex's sandbox.
+   Never use `--dangerously-bypass-approvals-and-sandbox`. `--ignore-user-config` is mandatory too: without it
+   Codex starts every tool server and plugin in `~/.codex/config.toml` (browser
+   control, messaging, cloud docs) outside its sandbox. See "Driving codex exec".
+   When fast mode is requested, add `-c service_tier='"fast"'` beside the effort override because `--ignore-user-config` drops the configured tier.
 
 3. **Enforce scope, then review the diff yourself.** This is your job, not
    Codex's.
+   - **Zero-change check:** right after the run,
+     `git -C "$REPO_ROOT" status --porcelain --untracked-files=all`.
+     If it prints nothing, check the exit code and the log before doing anything
+     else. A failed launch gets fixed and rerun, a question gets answered with the
+     resume command, and work that was already done gets verified against the plan.
+     Never run the gate on an empty diff as if the task had landed.
    - **Scope check first:** after every Codex invocation or correction, run:
      ```bash
      python3 "$SKILL_DIR/scripts/check_scope.py" \
@@ -208,15 +241,19 @@ For each task, in dependency order:
      Do not rely on visual review to enforce scope.
    - Then inspect `git diff --stat` and the diff itself. For a small diff, every
      line. For a large diff, read the interfaces and the risky seams in full,
-     skim the mechanical parts, and run `codex exec review` as an independent
-     second pass — but *you* make the call, never the review tool.
-   - Check: scope creep, convention drift, guardrail violations, and whether the
-     **tests Codex claims to have written actually exist and actually assert
-     something** (open them). "Added tests" in Codex's summary is a claim, not
-     evidence.
-   - Issues → iterate: `codex exec resume --last "<specific corrections>" < /dev/null`
-     (same `-m`/`-c` flags). Be concrete about what's wrong; vague corrections
-     waste a round-trip.
+     skim the mechanical parts, and run
+     `cd "$REPO_ROOT" && codex exec review --uncommitted --ignore-user-config --ephemeral -c sandbox_mode='"read-only"' -m "$MODEL" -c model_reasoning_effort="$EFFORT" < /dev/null`
+     as an independent second pass — but *you* make the call, never the review tool.
+   - Check: scope creep, convention drift, guardrail violations, then in
+     order: bugs, risk (security, data loss), scale at the repo's expected load,
+     missing tests on risky logic, speed, and code the task did not need. Each
+     issue needs a concrete failing case.
+   - Confirm the **tests Codex claims to have written actually exist and actually
+     assert something** (open them). "Added tests" in Codex's summary is a claim,
+     not evidence.
+   - Issues → iterate with the exact resume command in "Driving codex exec". Never
+     shorten it: without its sandbox override Codex can run unsandboxed. Be concrete about what's wrong; vague
+     corrections waste a round-trip.
    - **Three failed iterations on one task → STOP.** Report the impasse to the
      user with the diff and your diagnosis. Do **not** silently take over the
      coding — that breaks the contract and hides the failure.
@@ -262,16 +299,21 @@ For each task, in dependency order:
    out-of-scope/follow-ups. No AI attribution anywhere.
    - GitHub: `gh pr create`. GitLab: `glab mr create`. No forge CLI: push the
      branch and give the user the compare URL to open the PR themselves.
-4. Close out the tracker (file follow-ups, close finished units).
-5. Mark `run.md` complete and record the final commit, gate evidence, and PR URL.
-6. Report: tasks completed/blocked, commit list, PR URL, anything deferred.
+4. Own the PR review loop through review and merge or an explicit handoff.
+   Report reviews, threads, and comments as they arrive, including while CI
+   is pending. If a watch expires, fetch a fresh snapshot of reviews, comments,
+   and checks, then re-arm it.
+5. Close out the tracker (file follow-ups, close finished units).
+6. Mark `run.md` complete and record the final commit, gate evidence, and PR URL.
+7. Report: tasks completed/blocked, commit list, PR URL, anything deferred.
 
 ## Rails
 
 - One task per commit; one PR per plan. No batching, no splitting.
 - Disk state is canonical. Chat progress is a rendering of `run.md`, `tasks.md`,
   task allowlists, and `interfaces.md`, never the only copy of run state.
-- **Every `codex exec` gets `< /dev/null`.** With a prompt passed as an argument
+- **Every `codex exec` gets its stdin from a file:** the brief, or `< /dev/null`
+  when the prompt is a short fixed argument. With a prompt passed as an argument
   and an open stdin, `codex exec` blocks indefinitely on "Reading additional
   input from stdin…" and never runs. Redirecting stdin from `/dev/null` gives it
   immediate EOF so it proceeds. This is the single most common way to make the
@@ -306,15 +348,32 @@ For each task, in dependency order:
   AGENTS.md and run `bd prime`, which internally attempts `git add` and rewrites
   `.beads/issues.jsonl`. Tracker writes belong to the orchestrator only.
 - **`codex exec resume` rejects `-C` and `-s`** (`error: unexpected argument
-  '-C' found`). It inherits cwd — and filters recorded sessions by it — and
-  inherits the resumed session's sandbox. Working shape:
+  '-C' found`). It inherits cwd, and filters recorded sessions by it. It does
+  NOT inherit the resumed session's sandbox: a `workspace-write` session resumed
+  without an override came back as `danger-full-access`, with and without
+  `--ignore-user-config`. Always pass the sandbox as a config override.
+  Working shape (verified on codex-cli 0.179):
 
   ```bash
-  cd "$REPO_ROOT" && codex exec resume --last "<corrections>" \
-    -m "$MODEL" -c model_reasoning_effort="$EFFORT" < /dev/null
+  cd "$REPO_ROOT" && codex exec resume "<session-id>" - \
+    --ignore-user-config -c sandbox_mode='"workspace-write"' \
+    -m "$MODEL" -c model_reasoning_effort="$EFFORT" \
+    < "$STATE_DIR/briefs/<task-id>-fix-1.md" > "$STATE_DIR/<task-id>-fix-1.log" 2>&1
   ```
 
-  The `< /dev/null` is still mandatory on resume.
+  Use the coder's recorded session id, never `--last`: a review or another run in
+  the same folder may be newer. After every round, check the
+  log header: it must read `sandbox: workspace-write`. Anything else is a hard
+  stop.
+  Include `-c service_tier='"fast"'` on resume when the run requests fast mode.
+- **Codex starts every configured tool server unless told not to.** A plain
+  `codex exec` launches each enabled server and plugin from
+  `~/.codex/config.toml` as a child process (observed: browser control, a
+  messaging plugin, cloud docs tools, a knowledge base), and those run outside
+  the command sandbox. `--ignore-user-config` skips the config file and starts
+  none of them; auth still works. If a run needs a setting from the config file,
+  pass that one setting with `-c`. Verify with the process tree of a live run
+  (`ps -axo pid=,ppid=,comm=`; `command=` prints other processes' arguments, which can leak tokens), not by asking Codex what tools it has.
 - **`xcodebuild` is impossible inside Codex's sandbox.** Xcode's SwiftPM
   local-package resolution spawns a nested `sandbox-exec` the outer sandbox
   refuses (`sandbox_apply: Operation not permitted`); `swift test` works. Treat
@@ -324,14 +383,24 @@ For each task, in dependency order:
 - **Exit 144 means resume, don't restart.** A `codex exec` run killed mid-stream
   (e.g. a usage-limit kill; log ends mid-diff with no error banner) exits 144
   with the working tree intact. Grep the log head for `session id:` and
-  `codex exec resume <session-id>` from the repo cwd — no `-C`/`-s`,
-  `< /dev/null` still required.
+  `codex exec resume <session-id>` from the repo cwd with the full resume flag
+  set above (no `-C`/`-s`; `--ignore-user-config`, the sandbox override and
+  stdin from a file still required).
 - **Codex's sandbox denies Go module cache writes.** `go test` fails with
   `open ~/go/pkg/mod/cache/download/....lock: operation not permitted` — an
   environment failure that reads like a code failure and triggers identical
   patch retries. Brief Codex to set a workspace-local
   `GOMODCACHE=$PWD/.gomodcache`, or run the test gate yourself outside the
   sandbox.
+- **Go tests that bind a port fail inside Codex's sandbox** (`bind: operation not permitted`). Codex reports that suite as unverified; run the full gate yourself outside the sandbox instead of letting it retry.
+- **SwiftPM and Clang caches under the sandbox.** `swift test` fails before
+  compiling when SwiftPM or Clang try to write module caches under the blocked
+  home directory. Brief Codex to create a task temp dir and export the cache
+  paths before the first test run (`CLANG_MODULE_CACHE_PATH`, plus
+  `--cache-path`/`--scratch-path` or equivalent under that dir), or run the test
+  gate yourself outside the sandbox. If SwiftPM's own nested sandbox then
+  refuses, a `--disable-sandbox` retry is acceptable while the outer workspace
+  sandbox stays on; say so in the brief.
 
 ## See also
 

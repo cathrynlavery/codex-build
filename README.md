@@ -31,6 +31,7 @@ finish → full-suite gate → push → ONE PR
 - **Tests run before every commit.** Not "usually." Every one. Red gate → no commit.
 - **One task, one commit; one plan, one PR.** Reviewable history, no mega-diffs.
 - **Scope is executable.** Each task gets an on-disk file allowlist. A bundled script fails on tracked, staged, deleted, renamed, or non-ignored untracked paths outside it—after Codex runs and again before commit.
+- **Codex stays sandboxed, corrections included.** A resumed `codex exec` does not keep the sandbox it started with, so the skill sets it again on every round. It also skips your Codex config file, so the tool servers listed there never start.
 - **Runs survive compaction.** Task status, allowlists, test/commit evidence, and interfaces live under the worktree's private Git directory and are reloaded on resume.
 - **No silent takeover.** If Codex can't land a task in three tries, the run *stops* and hands you the diff — it never quietly rewrites the code itself and pretends it passed.
 - **Reproducible.** Model and reasoning effort are pinned per invocation, not inherited from whatever your Codex config happens to be today.
@@ -110,7 +111,7 @@ The orchestrator confirms the model/effort, shows you the ordered tasks, then ru
 | Variable | Default | Notes |
 | --- | --- | --- |
 | `CODEX_BUILD_MODEL` | your Codex config default | pin a model you have access to (e.g. `gpt-6.3-astra`, `gpt-6.2-sol`); list them from `~/.codex/models_cache.json` |
-| `CODEX_BUILD_EFFORT` | `high` | `high`, `xhigh`, or `max` (`ultra` is refused) |
+| `CODEX_BUILD_EFFORT` | `high` | `high`, `xhigh`, or `max` (`ultra` and `persistent` are refused) |
 
 `--model` / the effort argument override the env vars for a single run.
 
