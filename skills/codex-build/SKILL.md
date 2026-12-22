@@ -242,7 +242,7 @@ For each task, in dependency order:
    - Then inspect `git diff --stat` and the diff itself. For a small diff, every
      line. For a large diff, read the interfaces and the risky seams in full,
      skim the mechanical parts, and run
-     `codex exec review --uncommitted --ignore-user-config --ephemeral -c sandbox_mode='"read-only"' -m "$MODEL" -c model_reasoning_effort="$EFFORT" < /dev/null`
+     `cd "$REPO_ROOT" && codex exec review --uncommitted --ignore-user-config --ephemeral -c sandbox_mode='"read-only"' -m "$MODEL" -c model_reasoning_effort="$EFFORT" < /dev/null`
      as an independent second pass — but *you* make the call, never the review tool.
    - Check: scope creep, convention drift, guardrail violations, then in
      order: bugs, risk (security, data loss), scale at the repo's expected load,
