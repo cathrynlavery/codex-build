@@ -46,7 +46,7 @@ out-of-scope (T2/T3), and done-criteria including the gate command.
 
 ```
 $ codex exec "<brief>" -C "$(git rev-parse --show-toplevel)" -s workspace-write \
-    -m gpt-6.3-astra -c model_reasoning_effort="high" < /dev/null
+    --ignore-user-config -m gpt-6.3-astra -c model_reasoning_effort="high" < /dev/null
 ```
 
 **T1 — enforce scope, then review.** The executable check runs first:
@@ -73,7 +73,8 @@ refill rate. Correction:
 
 ```
 $ codex exec resume --last "Add a test: a bucket with refillRate=0 never refills \
-    after exhaustion. Keep everything else." < /dev/null
+    after exhaustion. Keep everything else." --ignore-user-config \
+    -c sandbox_mode='"workspace-write"' -m gpt-6.3-astra -c model_reasoning_effort="high" < /dev/null
 ```
 
 **T1 — gate.** The orchestrator runs it (not Codex):

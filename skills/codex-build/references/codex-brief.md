@@ -67,7 +67,8 @@ will happily "helpfully" refactor adjacent code if you don't fence it off.
 
 ## Resume / correction briefs
 
-When iterating on the same task, use `codex exec resume --last "<corrections>" < /dev/null`.
+When iterating on the same task, use `codex exec resume --last "<corrections>" --ignore-user-config -c sandbox_mode='"workspace-write"' < /dev/null`
+(plus the same `-m`/`-c` pins; see SKILL.md "Driving codex exec").
 Corrections must be **specific and evidence-backed** — paste the failing test
 output or name the exact line/behavior that's wrong. Vague notes ("this isn't
 right", "make it better") waste a round-trip.
