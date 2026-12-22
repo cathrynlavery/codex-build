@@ -46,7 +46,8 @@ allowed (`src/ratelimit/bucket.ts` + its test), a sibling file to match for styl
 out-of-scope (T2/T3), and done-criteria including the gate command.
 
 ```
-$ worktree_changes="$(git status --porcelain)" && [ -z "$worktree_changes" ] || exit 1
+$ cd "$REPO_ROOT"
+$ worktree_changes="$(git -C "$REPO_ROOT" status --porcelain --untracked-files=all)" && [ -z "$worktree_changes" ] || exit 1
 $ codex exec - -C "$REPO_ROOT" -s workspace-write --ignore-user-config \
     -m gpt-6.3-astra -c model_reasoning_effort="high" \
     < "$STATE_DIR/briefs/T1.md" > "$STATE_DIR/T1.log" 2>&1
@@ -66,6 +67,7 @@ scope check passed: 2 changed paths within the allowlist
 The orchestrator then reviews the stat and source:
 
 ```
+$ git add -N src/ratelimit/bucket.ts src/ratelimit/bucket.test.ts   # show new files
 $ git diff --stat
  src/ratelimit/bucket.ts      | 41 +++++++++
  src/ratelimit/bucket.test.ts | 38 ++++++++
@@ -78,7 +80,7 @@ refill rate. The correction goes in `briefs/T1-fix-1.md`: "Add a test: a bucket 
 refillRate=0 never refills after exhaustion. Keep everything else."
 
 ```
-$ codex exec resume "<T1 session id>" - --ignore-user-config \
+$ cd "$REPO_ROOT" && codex exec resume "<T1 session id>" - --ignore-user-config \
     -c sandbox_mode='"workspace-write"' -m gpt-6.3-astra -c model_reasoning_effort="high" \
     < "$STATE_DIR/briefs/T1-fix-1.md" > "$STATE_DIR/T1-fix-1.log" 2>&1
 ```
@@ -89,7 +91,7 @@ passes, and the orchestrator reads the new test.
 **T1 — gate.** The orchestrator runs it (not Codex):
 
 ```
-$ npm test -- src/middleware   # per the plan
+$ npm test -- src/ratelimit src/middleware   # per the plan
 $ npm run build
 ```
 
@@ -106,7 +108,7 @@ $ git commit -m "feat: token-bucket rate-limit core
 
 Pure capacity/refill/tryConsume implementation with unit tests covering
 refill-over-time, burst, exhaustion, and zero-refill. No Redis/HTTP yet (T2/T3).
-Tests: npm test -- src/middleware (green)."
+Tests: npm test -- src/ratelimit src/middleware (green)."
 ```
 
 **T1 — ledger.** The orchestrator verifies the committed source and appends the

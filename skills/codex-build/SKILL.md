@@ -177,7 +177,7 @@ For each task, in dependency order:
    contain its changes; run the saved allowlist check immediately instead.
 
    Make the clean check a hard gate in the same command that launches Codex:
-   `worktree_changes="$(git status --porcelain)" && [ -z "$worktree_changes" ] || exit 1`. Never chain a
+   `worktree_changes="$(git -C "$REPO_ROOT" status --porcelain --untracked-files=all)" && [ -z "$worktree_changes" ] || exit 1`. Never chain a
    `git merge` and a Codex launch in one command: a conflicted merge lets the
    launch run in a half-merged checkout. Run the merge alone and read its result
    first.
@@ -208,7 +208,9 @@ For each task, in dependency order:
    codex exec - -C "$REPO_ROOT" -s workspace-write --ignore-user-config \
      -m "$MODEL" -c model_reasoning_effort="$EFFORT" \
      < "$STATE_DIR/briefs/<task-id>.md" > "$STATE_DIR/<task-id>.log" 2>&1
-   echo "exit $?"
+   ```
+   Check the exit code of that command on its own, then read the session id:
+   ```bash
    sed -n 's/^session id: //p' "$STATE_DIR/<task-id>.log" | head -1
    ```
    Record that session id in `tasks.md`; corrections resume it.
@@ -221,7 +223,8 @@ For each task, in dependency order:
 
 3. **Enforce scope, then review the diff yourself.** This is your job, not
    Codex's.
-   - **Zero-change check:** right after the run, `git status --porcelain`.
+   - **Zero-change check:** right after the run,
+     `git -C "$REPO_ROOT" status --porcelain --untracked-files=all`.
      If it prints nothing, check the exit code and the log before doing anything
      else. A failed launch gets fixed and rerun, a question gets answered with the
      resume command, and work that was already done gets verified against the plan.
