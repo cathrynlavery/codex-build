@@ -40,22 +40,24 @@ does the typing.
 python3 -c 'import json,os;d=json.load(open(os.path.expanduser("~/.codex/models_cache.json")));print([m["slug"] for m in d["models"]])'
 ```
 Then check `~/.codex/config.toml` for the configured default. Current slugs
-(Codex CLI 0.165, Oct 2026; re-list them, the catalog moves):
+(Codex CLI 0.179, Dec 2026; re-list them, the catalog moves):
 
 | Slug | Tier | Efforts accepted | Use for |
 | --- | --- | --- | --- |
-| `gpt-6-astra` | most capable | low…max (+`ultra`, see below) | hard/architectural tasks, gnarly refactors |
-| `gpt-6.1-sol` | latest workhorse | low…max (+`ultra`) | default coder for most plans |
-| `gpt-6.1-terra` | balanced | low…max (+`ultra`) | everyday tasks when Sol quota is tight |
+| `gpt-6.3-astra` | most capable | low…max (+`ultra`, `persistent`, see below) | default coder |
+| `gpt-6.2-sol` | fast workhorse | low…max (+`ultra`) | simple tasks, or when Astra quota is tight |
+| `gpt-6.1-terra` | efficient | low…max (+`ultra`) | visual and computer-use tasks |
 | `gpt-6-luna` | fast/cheap | low…max | trivial-mechanical tasks only |
 
-`gpt-6-sol` and `gpt-5.6-sol/terra/luna` are still listed as older generations.
+`gpt-6.2-astra`, `gpt-6.1-sol`, `gpt-6-astra`, `gpt-6-sol` and `gpt-5.6-luna` are still listed as
+older generations. `gpt-5.6-sol` and `gpt-5.6-terra` retire on 2026-12-23.
 
 Retired: `gpt-5-codex`, `gpt-5.4`, `gpt-5.5` (Codex rejects them on ChatGPT
 accounts). Announce the resolved
 `MODEL`/`EFFORT` to the user before starting so the run is reproducible. If the
 CLI rejects `max`, fall back to `xhigh`; if it rejects `xhigh`, fall back to
-`high` — and tell the user. **Never use `ultra`**: it enables automatic task
+`high` — and tell the user. **Never use `persistent`**: it is
+for open-ended long runs, not one bounded task. **Never use `ultra`**: it enables automatic task
 delegation (Codex spawning its own sub-agents), which breaks the one-task,
 one-scope-check, one-commit contract this skill depends on.
 
@@ -68,7 +70,7 @@ one-scope-check, one-commit contract this skill depends on.
   [`references/plan-example.md`](references/plan-example.md) for the shape. If the
   plan has prose but no task list, extract one and show it to the user before
   coding.
-- `[effort]` — `high` (default) | `xhigh` | `max`. (`ultra` is rejected; see Config.)
+- `[effort]` — `high` (default) | `xhigh` | `max`. (`ultra` and `persistent` are rejected; see Config.)
 
 ## Step 0 — Preflight (once)
 
