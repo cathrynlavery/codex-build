@@ -238,9 +238,8 @@ For each task, in dependency order:
    - Confirm the **tests Codex claims to have written actually exist and actually
      assert something** (open them). "Added tests" in Codex's summary is a claim,
      not evidence.
-   - Issues → iterate: `codex exec resume --last "<specific corrections>" < /dev/null`
-     with the full resume flag set from "Driving codex exec" (`--ignore-user-config`,
-     the sandbox override, same `-m`/`-c`). Be concrete about what's wrong; vague
+   - Issues → iterate with the exact resume command in "Driving codex exec". Never
+     shorten it: without its sandbox override Codex can run unsandboxed. Be concrete about what's wrong; vague
      corrections waste a round-trip.
    - **Three failed iterations on one task → STOP.** Report the impasse to the
      user with the diff and your diagnosis. Do **not** silently take over the
